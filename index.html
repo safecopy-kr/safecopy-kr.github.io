@@ -1990,6 +1990,9 @@
     return null;
   }
 
+  /* 문장 앞쪽의 이모지·기호('🔥', '🏠', '✨')를 보존한다 */
+  function leadMark(t){ var m = String(t || '').match(/^[^\w가-힣]+/); return m ? m[0] : ''; }
+
   /* ---------- (B) 받침 계산 유틸 ---------- */
   function lastSyllableInfo(str){
     var t = String(str || '').replace(/[\s"'“”‘’)\]}»….,!?~]+$/g, '');
@@ -2129,6 +2132,8 @@
     });
     var out = lines.join('\n');
     out = out.replace(/([^\n.!?]{2,}[.!?])[ \t]*(?:\1[ \t]*)+/g, '$1 ');
+    /* 종결부호 뒤에 바로 다음 문장이 붙어 있으면 공백을 넣는다 */
+    out = out.replace(/([.!?…])(?=[가-힣A-Za-z0-9])/g, '$1 ');
     return out;
   }
 
@@ -2226,6 +2231,14 @@
     return out;
   }
 
+  /* 원문 문장이 마침표·물음표·느낌표로 끝났는데 치환 결과가 종결부호를 잃으면 원래 부호를 붙인다 */
+  function keepEnd(core, outStr){
+    var m = String(core || '').match(/[.!?…]\s*$/);
+    if(!m) return outStr;
+    if(/[.!?…]\s*$/.test(outStr)) return outStr;
+    return outStr.replace(/\s+$/, '') + m[0].replace(/\s+$/, '');
+  }
+
   function applyReplacements(text, matches, opts){
     opts = opts || {};
     var only = opts.only || null;
@@ -2250,7 +2263,7 @@
         rewritten = sentenceRewrite(core, msAct, dominant);
       }
       if(rewritten != null){
-        out += lead + rewritten + trail;
+        out += lead + keepEnd(core, rewritten) + trail;
       } else {
         var partial = applyMatchReplacements(text, sp.start, sp.end, msAct);
         if(looksBroken(partial)){
@@ -2262,7 +2275,7 @@
           })[0];
           partial = lead + cleanSentence(top.rule.alt) + trail;
         }
-        out += partial;
+        out += keepEnd(core, partial);
       }
     });
     return cleanText(out);
@@ -2293,8 +2306,6 @@
      - to : 자연스러운 최종 문장(문자열) 또는 function(sentence, match)
      - 모든 to 결과는 재검수(analyze)에서 위험 표현 0건으로 통과해야 한다.
   ========================================================= */
-  function leadMark(s){ var m = String(s || '').match(/^[^\w가-힣]+/); return m ? m[0] : ''; }
-
   var SENTENCE_RULES = [
     /* ---------- 병원(의료) ---------- */
     { ind:'medical', re:/국내\s*최초.*리프팅|10년\s*젊어지는\s*효과|20년\s*젊어/,
