@@ -2200,7 +2200,7 @@
 
     /* 문서 전체에서 어떤 업종 규칙이 주로 걸렸는지 먼저 판단한다.
        (8대 업종 통합 세트에서 '최저가'·'1위' 같은 범용 표현이 다른 업종 규칙에 먼저 잡히는 것을 막는다) */
-    var dom = dominantIndustry(cands);
+    var dom = dominantIndustry(cands, text);
 
     var spans = splitSentenceSpans(text);
     var spanOf = function(pos){
@@ -2413,6 +2413,8 @@
     if(/(?:습니다|입니다|됩니다|드립니다|니다)(?:를|을|가|이|의|은|는|과|와)/.test(s)) return true;
     if(/(?:^|\s|[,·])(?:을|를|은|는|과|와|으로|로)\s+(?=[가-힣])/.test(s)) return true;
     if(/(?:을|를)\s+(?:을|를)(?=\s)|(?:은|는)\s+(?:은|는)(?=\s)/.test(s)) return true;
+    /* 관형형(하는/한/된/있는…) 바로 뒤에 서술어가 공백 없이 붙어 깨진 경우 (예: '다를 수 있는받으세요') */
+    if(/(?:하는|한|된|되는|있는|없는)(?:받|드|주|사|오|먹|쓰|바|만|알|원|필|싶|진|꾸)[가-힣]*/.test(s)) return true;
     return false;
   }
 
@@ -2580,7 +2582,38 @@
   }
 
   /* 이 문서에서 가장 비중이 큰 업종 (건수 → 심각도 가중치 → 업종 순서) */
-  function dominantIndustry(ms){
+  /* v2.3 — '전체' 탭에서 한 문장만 붙여넣어도 업종을 맥락에 맞게 고른다.
+     규칙 매칭 건수가 같을 때는 본문의 업종 단서(키워드) 점수 → 심각도 순으로 판단. */
+  var INDUSTRY_HINTS = {
+    medical: ['시술','병원','의원','진료','의료진','전문의','피부과','성형','리프팅','레이저','수술','환자','내원','진찰','보톡스','필러','가상 의사','한의원','치과'],
+    legal: ['세무사','세무법인','변호사','법무법인','로펌','소송','재판','승소','무죄','법률','경정청구','국세청','세금','절세','환급','손해배상'],
+    finance: ['대출','금리','이자','은행','보험','보험료','예금','적금','카드','투자','수익률','펀드','연금','대부','신용점수','상환','한도'],
+    food: ['유산균','건강기능식품','건기식','영양제','원재료','보양식','식당','메뉴','맛집','섭취','생균수','보존료','분유','이온수','국물','음식'],
+    beauty: ['화장품','크림','에센스','세럼','토너','앰플','모공','여드름','기미','주근깨','미백','주름','탄력','뷰티','마스크팩','피부'],
+    realestate: ['아파트','매물','중개','부동산','공인중개사','전세','월세','매매','급매','입주','재개발','재건축','시세','분양','관리비','학군'],
+    commerce: ['청소기','배송','반품','교환','구매','상품','판매','쇼핑','구매평','리뷰','주문','옵션','사이즈','택배','품절','사은품','판매량','인플루언서','흡입력','증정'],
+    hr_edu: ['학원','강사','수강','교습비','수능','내신','입시','합격','채용','구인','부업','알바','아르바이트','급여','근로','교육비','취업','진학','특강','학생']
+  };
+  function industryHintScores(text){
+    var sc = {}, t = String(text || '');
+    IND_KEYS.forEach(function(k){
+      var list = INDUSTRY_HINTS[k] || [], n = 0;
+      for(var i = 0; i < list.length; i++){ if(t.indexOf(list[i]) >= 0) n++; }
+      sc[k] = n;
+    });
+    return sc;
+  }
+  function anchoredIndustryScores(text){
+    var sc = {}, t = String(text || '').trim();
+    for(var i = 0; i < SENTENCE_RULES.length; i++){
+      var sr = SENTENCE_RULES[i];
+      if(!sr.re || !sr.re.source || sr.re.source.charAt(0) !== '^') continue;
+      sr.re.lastIndex = 0;
+      if(sr.re.test(t)) sc[sr.ind] = (sc[sr.ind] || 0) + 1;
+    }
+    return sc;
+  }
+  function dominantIndustry(ms, text){
     var cnt = {}, w = {};
     ms.forEach(function(m){
       var k = ruleIndustry(m.rule.id);
@@ -2588,11 +2621,19 @@
       cnt[k] = (cnt[k] || 0) + 1;
       w[k] = (w[k] || 0) + SEV[m.rule.sev].weight;
     });
+    var hint = text ? industryHintScores(text) : null;
+    var anchor = text ? anchoredIndustryScores(text) : null;
     var best = null;
     IND_KEYS.forEach(function(k){
       if(!cnt[k]) return;
       if(best === null){ best = k; return; }
-      if(cnt[k] > cnt[best] || (cnt[k] === cnt[best] && w[k] > w[best])) best = k;
+      if(cnt[k] > cnt[best]){ best = k; return; }
+      if(cnt[k] < cnt[best]) return;
+      var ak = anchor ? (anchor[k] || 0) : 0, ab = anchor ? (anchor[best] || 0) : 0;
+      if(ak !== ab){ if(ak > ab) best = k; return; }
+      var hk = hint ? hint[k] : 0, hb = hint ? hint[best] : 0;
+      if(hk !== hb){ if(hk > hb) best = k; return; }
+      if(w[k] > w[best]) best = k;
     });
     return best;
   }
