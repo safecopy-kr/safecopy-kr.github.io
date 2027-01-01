@@ -2634,9 +2634,10 @@
         var needVary = isDup || tok === lastEnd || (usedEnd[tok] || 0) >= 2;
         if(needVary){
           var sub = { text: seg };
-          var changed = _varyEnding(sub, tok, usedEnd, lastEnd);
+          var byEnd = _varyEnding(sub, tok, usedEnd, lastEnd);
+          var changed = byEnd;
           if(!changed){ changed = _addConnective(sub); if(changed) stats.connectiveAdded++; }
-          if(changed){ seg = sub.text; if(isDup) stats.duplicateFixed++; else stats.endingVaried++; stats.total++; }
+          if(changed){ seg = sub.text; if(isDup) stats.duplicateFixed++; else if(byEnd) stats.endingVaried++; stats.total++; }
         }
         var info2 = _finalTok(seg);
         if(info2){ usedEnd[info2.tok] = (usedEnd[info2.tok] || 0) + 1; lastEnd = info2.tok; }
